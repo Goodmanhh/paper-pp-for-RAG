@@ -1,0 +1,26 @@
+[
+  {
+    "ef": 50,
+    "n_base": 5000,
+    "latency_ms_mean": 0.114,
+    "recall_at_k": 0.974
+  },
+  {
+    "ef": 100,
+    "n_base": 5000,
+    "latency_ms_mean": 0.1785,
+    "recall_at_k": 0.978
+  },
+  {
+    "ef": 200,
+    "n_base": 5000,
+    "latency_ms_mean": 0.2889,
+    "recall_at_k": 0.978
+  },
+  {
+    "ef": 400,
+    "n_base": 5000,
+    "latency_ms_mean": 0.5102,
+    "recall_at_k": 0.98
+  }
+]

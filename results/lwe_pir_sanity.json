@@ -1,0 +1,18 @@
+{
+  "dataset": "20newsgroups",
+  "encoder": "sentence-transformers",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "n_base": 100,
+  "n_queries": 5,
+  "dim": 384,
+  "seed": 42,
+  "route": "lwe-pir-exact-index",
+  "tag": "sanity",
+  "lwe_dim_K": 128,
+  "client_encrypt_s_mean": 0.0001,
+  "server_compute_ms_mean": 0.0758,
+  "retrieval_error_l2": 2e-05,
+  "query_bytes_mean": 103200,
+  "response_bytes_mean": 396288,
+  "semantics": "exact index only (no ANN similarity)"
+}

@@ -1,0 +1,16 @@
+[
+  {
+    "poly_modulus_degree": 8192,
+    "latency_s_mean": 0.7479,
+    "recall_at_k": 1.0,
+    "query_ciphertext_kb": 326.65,
+    "response_ciphertext_mb": 18.83
+  },
+  {
+    "poly_modulus_degree": 16384,
+    "latency_s_mean": 2.6407,
+    "recall_at_k": 1.0,
+    "query_ciphertext_kb": 835.9,
+    "response_ciphertext_mb": 52.62
+  }
+]

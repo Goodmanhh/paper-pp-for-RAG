@@ -1,0 +1,38 @@
+{
+  "n_seeds": 3,
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "latency_ms_mean_mean": 0.291233,
+  "latency_ms_mean_std": 0.001193,
+  "latency_ms_mean_values": [
+    0.2916,
+    0.2899,
+    0.2922
+  ],
+  "recall_at_k_mean": 0.972667,
+  "recall_at_k_std": 0.011015,
+  "recall_at_k_values": [
+    0.978,
+    0.98,
+    0.96
+  ],
+  "qps_mean": 3433.813333,
+  "qps_std": 14.518765,
+  "qps_values": [
+    3429.5,
+    3450.0,
+    3421.94
+  ],
+  "build_seconds_mean": 0.2594,
+  "build_seconds_std": 0.005367,
+  "build_seconds_values": [
+    0.2543,
+    0.265,
+    0.2589
+  ],
+  "route": "plaintext-hnsw",
+  "n_base": 5000
+}

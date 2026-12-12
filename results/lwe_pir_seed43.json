@@ -1,0 +1,19 @@
+{
+  "dataset": "20newsgroups",
+  "encoder": "sentence-transformers",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "n_base": 5000,
+  "n_queries": 20,
+  "dim": 384,
+  "seed": 43,
+  "cached": true,
+  "route": "lwe-pir-exact-index",
+  "tag": "seed43",
+  "lwe_dim_K": 512,
+  "client_encrypt_s_mean": 0.0049,
+  "server_compute_ms_mean": 6.0716,
+  "retrieval_error_l2": 0.000137,
+  "query_bytes_mean": 20520000,
+  "response_bytes_mean": 1575936,
+  "semantics": "exact index only (no ANN similarity)"
+}

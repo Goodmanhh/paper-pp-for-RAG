@@ -1,0 +1,38 @@
+{
+  "n_seeds": 3,
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "server_compute_ms_mean_mean": 6.0896,
+  "server_compute_ms_mean_std": 0.016402,
+  "server_compute_ms_mean_values": [
+    6.0935,
+    6.0716,
+    6.1037
+  ],
+  "client_encrypt_s_mean_mean": 0.004933,
+  "client_encrypt_s_mean_std": 5.8e-05,
+  "client_encrypt_s_mean_values": [
+    0.005,
+    0.0049,
+    0.0049
+  ],
+  "retrieval_error_l2_mean": 0.000135,
+  "retrieval_error_l2_std": 2e-06,
+  "retrieval_error_l2_values": [
+    0.000133,
+    0.000137,
+    0.000136
+  ],
+  "query_bytes_mean_mean": 20520000.0,
+  "query_bytes_mean_std": 0.0,
+  "query_bytes_mean_values": [
+    20520000.0,
+    20520000.0,
+    20520000.0
+  ],
+  "route": "lwe-pir-exact-index",
+  "n_base": 5000
+}

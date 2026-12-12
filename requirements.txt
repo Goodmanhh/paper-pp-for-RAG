@@ -1,0 +1,6 @@
+numpy
+scikit-learn
+hnswlib
+tenseal
+sentence-transformers
+matplotlib

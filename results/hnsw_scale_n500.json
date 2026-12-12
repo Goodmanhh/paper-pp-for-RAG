@@ -1,0 +1,21 @@
+{
+  "dataset": "20newsgroups",
+  "encoder": "sentence-transformers",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "n_base": 500,
+  "n_queries": 20,
+  "dim": 384,
+  "seed": 42,
+  "cached": false,
+  "route": "plaintext-hnsw",
+  "tag": "scale_n500",
+  "build_seconds": 0.0127,
+  "latency_ms_mean": 0.1096,
+  "latency_ms_p95": 0.1191,
+  "qps": 9121.66,
+  "recall_at_k": 1.0,
+  "k": 10,
+  "M": 16,
+  "ef_construction": 200,
+  "ef": 200
+}

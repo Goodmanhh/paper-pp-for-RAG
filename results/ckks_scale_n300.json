@@ -1,0 +1,21 @@
+{
+  "dataset": "20newsgroups",
+  "encoder": "sentence-transformers",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "n_base": 300,
+  "n_queries": 3,
+  "dim": 384,
+  "seed": 42,
+  "route": "ckks-inner-product",
+  "tag": "scale_n300",
+  "latency_s_mean": 2.7697,
+  "latency_s_p95": 2.7794,
+  "qps": 0.361053,
+  "recall_at_k": 1.0,
+  "k": 10,
+  "query_ciphertext_kb": 326.64,
+  "response_ciphertext_mb": 70.61,
+  "poly_modulus_degree": 8192,
+  "poly_requested": 8192,
+  "note": "Full-scan CKKS; n_base kept modest for CPU cost"
+}

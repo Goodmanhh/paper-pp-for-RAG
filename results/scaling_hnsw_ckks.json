@@ -1,0 +1,63 @@
+[
+  {
+    "n_base": 100,
+    "hnsw_latency_ms_mean": 0.0262,
+    "hnsw_recall_at_k": 1.0,
+    "encoder": "sentence-transformers",
+    "ckks_latency_s_mean": 0.9376,
+    "ckks_recall_at_k": 1.0,
+    "ckks_response_ciphertext_mb": 23.54
+  },
+  {
+    "n_base": 200,
+    "hnsw_latency_ms_mean": 0.0553,
+    "hnsw_recall_at_k": 1.0,
+    "encoder": "sentence-transformers",
+    "ckks_latency_s_mean": 1.8515,
+    "ckks_recall_at_k": 1.0,
+    "ckks_response_ciphertext_mb": 47.07
+  },
+  {
+    "n_base": 300,
+    "hnsw_latency_ms_mean": 0.0774,
+    "hnsw_recall_at_k": 1.0,
+    "encoder": "sentence-transformers",
+    "ckks_latency_s_mean": 2.7697,
+    "ckks_recall_at_k": 1.0,
+    "ckks_response_ciphertext_mb": 70.61
+  },
+  {
+    "n_base": 500,
+    "hnsw_latency_ms_mean": 0.1096,
+    "hnsw_recall_at_k": 1.0,
+    "encoder": "sentence-transformers",
+    "ckks_latency_s_mean": 4.6268,
+    "ckks_recall_at_k": 1.0,
+    "ckks_response_ciphertext_mb": 117.68
+  },
+  {
+    "n_base": 1000,
+    "hnsw_latency_ms_mean": 0.1671,
+    "hnsw_recall_at_k": 0.975,
+    "encoder": "sentence-transformers",
+    "ckks_latency_s_mean": 9.221,
+    "ckks_recall_at_k": 1.0,
+    "ckks_response_ciphertext_mb": 235.36
+  },
+  {
+    "n_base": 2000,
+    "hnsw_latency_ms_mean": 0.229,
+    "hnsw_recall_at_k": 0.965,
+    "encoder": "sentence-transformers",
+    "ckks_latency_s_mean": 18.8563,
+    "ckks_recall_at_k": 1.0,
+    "ckks_response_ciphertext_mb": 470.72
+  },
+  {
+    "n_base": 5000,
+    "hnsw_latency_ms_mean": 0.2895,
+    "hnsw_recall_at_k": 0.978,
+    "encoder": "sentence-transformers",
+    "ckks": "not_run (CPU full-scan budget)"
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "status": "done",
+  "scale": "option2",
+  "hnsw_lwe_n": 5000,
+  "ckks_n": 2000,
+  "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+  "main_files": [
+    "hnsw_main.json",
+    "ckks_main.json",
+    "lwe_pir_main.json"
+  ],
+  "matched": "hnsw_matched_n2000.json"
+}

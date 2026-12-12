@@ -1,0 +1,155 @@
+{
+  "ckks_breakdown_main": {
+    "dataset": "20newsgroups",
+    "encoder": "sentence-transformers",
+    "model": "sentence-transformers/all-MiniLM-L6-v2",
+    "n_base": 2000,
+    "n_queries": 3,
+    "dim": 384,
+    "seed": 42,
+    "cached": true,
+    "route": "ckks-inner-product",
+    "tag": "main",
+    "latency_s_mean": 18.6395,
+    "latency_s_p95": 18.7618,
+    "client_encrypt_s_mean": 0.0037,
+    "server_compute_s_mean": 18.0073,
+    "client_decrypt_s_mean": 0.6285,
+    "qps": 0.05365,
+    "recall_at_k": 1.0,
+    "k": 10,
+    "query_ciphertext_kb": 326.57,
+    "response_ciphertext_mb": 470.72,
+    "poly_modulus_degree": 8192,
+    "poly_requested": 8192,
+    "note": "Full-scan CKKS; n_base kept modest for CPU cost"
+  },
+  "hnsw_multiseed": {
+    "n_seeds": 3,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "latency_ms_mean_mean": 0.291233,
+    "latency_ms_mean_std": 0.001193,
+    "latency_ms_mean_values": [
+      0.2916,
+      0.2899,
+      0.2922
+    ],
+    "recall_at_k_mean": 0.972667,
+    "recall_at_k_std": 0.011015,
+    "recall_at_k_values": [
+      0.978,
+      0.98,
+      0.96
+    ],
+    "qps_mean": 3433.813333,
+    "qps_std": 14.518765,
+    "qps_values": [
+      3429.5,
+      3450.0,
+      3421.94
+    ],
+    "build_seconds_mean": 0.2594,
+    "build_seconds_std": 0.005367,
+    "build_seconds_values": [
+      0.2543,
+      0.265,
+      0.2589
+    ],
+    "route": "plaintext-hnsw",
+    "n_base": 5000
+  },
+  "lwe_pir_multiseed": {
+    "n_seeds": 3,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "server_compute_ms_mean_mean": 6.0896,
+    "server_compute_ms_mean_std": 0.016402,
+    "server_compute_ms_mean_values": [
+      6.0935,
+      6.0716,
+      6.1037
+    ],
+    "client_encrypt_s_mean_mean": 0.004933,
+    "client_encrypt_s_mean_std": 5.8e-05,
+    "client_encrypt_s_mean_values": [
+      0.005,
+      0.0049,
+      0.0049
+    ],
+    "retrieval_error_l2_mean": 0.000135,
+    "retrieval_error_l2_std": 2e-06,
+    "retrieval_error_l2_values": [
+      0.000133,
+      0.000137,
+      0.000136
+    ],
+    "query_bytes_mean_mean": 20520000.0,
+    "query_bytes_mean_std": 0.0,
+    "query_bytes_mean_values": [
+      20520000.0,
+      20520000.0,
+      20520000.0
+    ],
+    "route": "lwe-pir-exact-index",
+    "n_base": 5000
+  },
+  "ckks_multiseed": {
+    "n_seeds": 3,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "latency_s_mean_mean": 18.944,
+    "latency_s_mean_std": 0.250312,
+    "latency_s_mean_values": [
+      18.7326,
+      18.879,
+      19.2204
+    ],
+    "server_compute_s_mean_mean": 18.3177,
+    "server_compute_s_mean_std": 0.250343,
+    "server_compute_s_mean_values": [
+      18.1055,
+      18.2538,
+      18.5938
+    ],
+    "client_encrypt_s_mean_mean": 0.001833,
+    "client_encrypt_s_mean_std": 0.000231,
+    "client_encrypt_s_mean_values": [
+      0.0021,
+      0.0017,
+      0.0017
+    ],
+    "client_decrypt_s_mean_mean": 0.624467,
+    "client_decrypt_s_mean_std": 0.000839,
+    "client_decrypt_s_mean_values": [
+      0.625,
+      0.6235,
+      0.6249
+    ],
+    "recall_at_k_mean": 1.0,
+    "recall_at_k_std": 0.0,
+    "recall_at_k_values": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "response_ciphertext_mb_mean": 470.72,
+    "response_ciphertext_mb_std": 0.0,
+    "response_ciphertext_mb_values": [
+      470.72,
+      470.72,
+      470.72
+    ],
+    "route": "ckks-inner-product",
+    "n_base": 2000
+  }
+}

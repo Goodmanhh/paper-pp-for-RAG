@@ -1,0 +1,483 @@
+% CVPR 2026 Paper Template; see https://github.com/cvpr-org/author-kit
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+%%%%%%%%% PAPER TYPE - camera-ready (authors visible; no review rulers)
+\usepackage{cvpr}              % CAMERA-READY
+% \usepackage[review]{cvpr}    % REVIEW (anonymous + page numbers)
+% \usepackage[pagenumbers]{cvpr}
+
+% Import additional packages in the preamble file, before hyperref
+\input{preamble}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+%%%%%%%%% PAPER ID
+\def\paperID{*****}
+\def\confName{CVPR}
+\def\confYear{2026}
+
+\title{Measuring the Cost of Privacy-Preserving Vector Retrieval for RAG:\\
+HNSW vs.\ CKKS vs.\ LWE-PIR}
+
+\author{
+Haohan Zhang\\
+China Telecom Quantum Information Technology Group Co., Ltd\\
+Hefei, China\\
+{\tt\small zhanghh15@chinatelecom.cn}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Retrieval-Augmented Generation (RAG) relies on nearest-neighbor search over embeddings, which can expose sensitive queries to an untrusted server. We empirically measure three primitive routes for privacy-preserving vector retrieval on real text: plaintext Hierarchical Navigable Small World (HNSW) search, CKKS encrypted-query full-scan similarity (TenSEAL), and a simplified Learning-With-Errors (LWE) private information retrieval (PIR) exact-index fetch. Using 20~Newsgroups encoded with MiniLM (dim~$384$), HNSW at $n{=}5000$ achieves $0.31$\,ms mean latency with Recall@$10{=}0.978$. CKKS at $n{=}2000$ preserves Recall@$10{=}1.0$ but costs $18.64$\,s end-to-end and ${\approx}471$\,MB response per query (${\approx}7.9{\times}10^{4}{\times}$ slower than matched-$n$ HNSW). LWE-PIR at $n{=}5000$ needs ${\approx}6.4$\,ms server time for exact-index reconstruction (L2 error ${\approx}1.3{\times}10^{-4}$) but cannot express approximate nearest neighbor (ANN) semantics. Scaling shows roughly linear CKKS cost in database size. We include cryptographic background (threat model, CKKS, LWE-PIR) so that the measured gap is interpretable. These results support structured private ANN rather than naive full scans. All reported figures use measured JSON results only. Code and those JSON files are available at \url{https://github.com/Goodmanhh/paper-pp-for-RAG}.
+\end{abstract}
+
+% ============================================================
+\section{Introduction}
+% ============================================================
+Retrieval-Augmented Generation (RAG)~\cite{lewis2020rag} grounds large language models in an external corpus by retrieving the top-$k$ nearest neighbors of a query embedding before generation. In enterprise and telecom settings, both the query (for example, customer intent or internal documents) and sometimes the corpus itself are sensitive. A standard vector database returns neighbors after seeing the plaintext query, which leaks search intent to the service operator.
+
+Cryptography offers several incomplete answers. \emph{Private information retrieval} (PIR)~\cite{chor1998pir,henzinger2023simplepir} lets a client download the $i$-th database record without revealing $i$, but RAG needs \emph{similarity search}, not a known index. \emph{Fully / somewhat homomorphic encryption} (FHE/SHE), in particular CKKS~\cite{cheon2017ckks}, can evaluate inner products on encrypted queries so the server never sees the embedding in the clear~\cite{henzinger2023tiptoe}. Naive full-database scans remain expensive. Plaintext ANN indexes such as HNSW~\cite{malkov2020hnsw} are extremely fast but provide no query privacy.
+
+The research community has begun combining PIR or HE with graph and partition indexes, including Pacmann~\cite{zhou2025pacmann}, Panther~\cite{li2025panther}, Amora~\cite{amora2025}, PIR-RAG~\cite{pirrag2025}, and related systems. Before adopting such designs, practitioners still need a clear baseline: how costly are the naive primitives on a shared real embedding workload? This paper answers that question with a controlled three-route study:
+
+\begin{itemize}
+  \item \textbf{Plaintext HNSW}: performance and recall upper bound (no privacy).
+  \item \textbf{CKKS encrypted-query similarity}: query-private ANN semantics via full-scan inner products (TenSEAL).
+  \item \textbf{Simplified LWE-PIR}: query-private \emph{exact-index} fetch (educational float implementation of a Regev-style selector).
+\end{itemize}
+
+\noindent\textbf{Contributions.}
+(1)~Cryptographic background and a threat model that clarify what each route does and does \emph{not} protect.
+(2)~A reproducible CPU evaluation on 20~Newsgroups + MiniLM with multi-dimensional metrics (latency, Recall@$10$, communication) across scale and parameter sweeps.
+(3)~Quantitative evidence that naive CKKS full-scan is ${\sim}10^{4}{\times}$ slower than HNSW at matched $n{=}2000$, while exact-index PIR is cheap but semantically mismatched to RAG. This motivates structured private ANN.
+
+% ============================================================
+\section{Cryptographic Background and Threat Model}
+% ============================================================
+This section defines terms used in the rest of the paper. Readers familiar with CKKS and PIR may skim; the experimental claims do not depend on new proofs.
+
+\subsection{Threat model}
+We consider a single \textbf{honest-but-curious server} that stores a public or semi-public embedding database $D=\{x_1,\ldots,x_n\}\subset\mathbb{R}^d$ and correctly runs the prescribed protocol, but may try to infer the client's query from protocol transcripts. The client holds a query embedding $q\in\mathbb{R}^d$ (or an index $i$ in the PIR route) and wishes to obtain either (i)~the top-$k$ neighbors of $q$ under cosine/inner-product similarity, or (ii)~the record $x_i$ at a known index. We do \emph{not} model malicious clients, malicious servers that return wrong answers, traffic-analysis beyond ciphertext sizes, or embedding-inversion attacks on returned neighbors~\cite{shadowqueries2026}. Database privacy (hiding $D$ from the client) is out of scope: in our CKKS route the database remains plaintext on the server, which is the common encrypted-query / clear-DB setting for cloud ANN.
+
+\subsection{What query privacy means here}
+\begin{itemize}
+  \item \textbf{HNSW:} the server receives $q$ in the clear. No query privacy.
+  \item \textbf{CKKS similarity:} the server receives an encryption $\mathsf{Enc}(q)$ and returns encrypted scores. Under standard HE assumptions, it should not learn $q$ from the ciphertext alone. It \emph{does} learn that a query occurred and the response size (linear in $n$ in our naive design).
+  \item \textbf{LWE-PIR:} the server should not learn which index $i$ was requested. It learns nothing about similarity: the client must already know $i$.
+\end{itemize}
+
+\subsection{CKKS in one page}
+CKKS~\cite{cheon2017ckks} is a ring-LWE based scheme for \emph{approximate} arithmetic on real/complex vectors. Plaintexts are encoded into polynomials; ciphertexts live in $R_Q=\mathbb{Z}_Q[X]/(X^N+1)$ with polynomial degree $N$ (often called \texttt{poly\_modulus\_degree}) and ciphertext modulus $Q$ factored into primes that support modulus switching. A ciphertext carries a \emph{scale} $\Delta$; each multiplication roughly squares the scale and consumes multiplicative depth, after which rescaling restores a manageable scale at the cost of reducing $Q$.
+
+For vector retrieval we use the fact that an encrypted query $\mathsf{Enc}(q)$ can be multiplied (slot-wise / via a dot API) with a \emph{plaintext} database vector $x_j$ to obtain an encryption of the inner product $\langle q,x_j\rangle$ up to approximation error. Repeating for all $j=1,\ldots,n$ and returning $n$ ciphertexts yields a full-scan private scoring protocol: the client decrypts and selects top-$k$. Approximation error is controlled by $(N,Q,\Delta)$ and encoding precision. In our experiments, TenSEAL's CKKS with $N{=}8192$ keeps ranking faithful (Recall@$10{=}1.0$ vs.\ plaintext scores) at the tested sizes; larger $N$ increases ciphertext size and runtime (Figure~\ref{fig:poly}).
+
+\textbf{Why full scan is expensive.} Each of the $n$ dots produces a ciphertext whose byte size is $\Theta(N\log Q)$. Returning $n$ such ciphertexts yields communication linear in $n$, matching our measured response sizes (${\approx}23.5$\,MB at $n{=}100$ to ${\approx}471$\,MB at $n{=}2000$). Structured private ANN~\cite{zhou2025pacmann,li2025panther,fhe_billion_ann2026} exists largely to avoid this linear scan.
+
+\subsection{LWE and exact-index PIR}
+The Learning With Errors (LWE) problem asks to distinguish noisy linear samples $(A, As+e)$ from uniform. Regev-style encryption and many modern PIR constructions~\cite{henzinger2023simplepir} build on LWE (or Ring-LWE). At a high level, single-server PIR lets the client send an encrypted indicator of index $i$; the server homomorphically aggregates database rows so that decryption yields only $x_i$.
+
+Our implementation is a \textbf{simplified educational float model} of this selector (not a production mod-$Q$ cryptosystem): the client forms a noisy one-hot encoding of $i$ in dimension $n$ with LWE-like masks of width $K$, the server multiplies against the embedding matrix, and the client unmasks to recover $x_i$. We report reconstruction L2 error and wall-clock cost as a cost/semantics baseline for exact-index privacy. We explicitly do \textbf{not} claim IND-CPA security for this float variant; secure deployments should use vetted PIR libraries (e.g., SimplePIR-style systems~\cite{henzinger2023simplepir}).
+
+\subsection{HNSW as the non-private reference}
+HNSW~\cite{malkov2020hnsw} builds a multi-layer proximity graph. Search complexity is typically logarithmic in $n$ for moderate recall. The $\mathrm{ef}$ parameter trades candidate-list size for recall vs.\ latency. We use HNSW only as a plaintext reference: any private design should be compared against this speed/quality ceiling.
+
+\subsection{Semantic gap: ANN vs.\ exact index}
+RAG retrieval is an ANN problem: the client usually does \emph{not} know the neighbor indices a priori. Exact-index PIR answers a different question. Hybrid systems (cluster then PIR~\cite{pirrag2025}, graph walk then PIR~\cite{zhou2025pacmann}) bridge the gap; our three-route study isolates the primitives those hybrids compose.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_routes.pdf}
+\caption{Three evaluation routes. Only CKKS provides query-private ANN semantics; LWE-PIR is exact-index only; HNSW exposes the query.}
+\label{fig:routes}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Privacy/semantics checklist. $^\ast$Under honest-but-curious HE/PIR assumptions for the intended primitive; our LWE float code is educational. $^\dagger$Work depends on PIR algorithm; our simplified selector still touches all $n$ rows once per query.}
+\label{tab:props}
+\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Property & HNSW & CKKS & LWE-PIR \\
+\midrule
+Hides query embedding & No & Yes$^\ast$ & N/A \\
+Hides query index & N/A & N/A & Yes$^\ast$ \\
+ANN / top-$k$ semantics & Yes & Yes & No \\
+Avoids $O(n)$ scan & Yes & No & Yes$^\dagger$ \\
+Plaintext DB on server & Yes & Yes & Yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================
+\section{Related Work}
+% ============================================================
+\paragraph{PIR.}
+Classical PIR~\cite{chor1998pir} defined index hiding. Practical single-server PIR has advanced rapidly; SimplePIR~\cite{henzinger2023simplepir} approaches memory-bandwidth limits for exact retrieval. These systems are the right tool when the client already knows $i$, which RAG typically does not.
+
+\paragraph{Encrypted similarity and semantic private search.}
+CKKS~\cite{cheon2017ckks} enables approximate homomorphic arithmetic. Tiptoe~\cite{henzinger2023tiptoe} reduces private web search to embedding scoring under linearly homomorphic encryption, still with linear server work in the corpus. Notes on additive-HE similarity~\cite{ahe_similarity2025} clarify when lighter algebra than FHE suffices. GPU FHE ANN~\cite{fhe_billion_ann2026} shows encrypted neighbors can scale if hierarchy replaces naive scans.
+
+\paragraph{Private ANN.}
+Pacmann~\cite{zhou2025pacmann} has the client traverse an ANN graph while fetching neighbors via preprocessing PIR. Amora~\cite{amora2025} partitions graphs to cut online communication. Panther~\cite{li2025panther} combines PIR, secret sharing, and garbled circuits for single-server ANNS. Wally~\cite{wally2024} targets batched private NNS at industrial scale. MESS~\cite{mess2026} explores multi-graph HNSW with randomized response as an alternative privacy model.
+
+\paragraph{Privacy-preserving RAG.}
+PIR-RAG~\cite{pirrag2025} exposes cluster centroids and PIR-fetches a cluster for local rerank. PRAG~\cite{prag2026} studies end-to-end CKKS-friendly RAG retrieval. ShieldRAG~\cite{shieldrag2026} uses inner-product functional encryption with LSH. FRAG~\cite{frag2024} addresses federated encrypted vector DBs. Shadow-query methods~\cite{shadowqueries2026} mitigate embedding inversion orthogonally to retrieval crypto.
+
+\paragraph{Positioning.}
+Prior systems optimize away from naive full scans. We instead measure plaintext ANN, naive CKKS scan, and exact-index PIR under one embedding workload, providing the experimental baseline those designs improve upon (Tables~\ref{tab:props} and~\ref{tab:prior}).
+
+\begin{table}[t]
+\centering
+\caption{How prior systems relate to our primitives. $^\ast$Exact-index PIR; not ANN.}
+\label{tab:prior}
+\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Work & Privacy & ANN & Full scan \\
+\midrule
+SimplePIR~\cite{henzinger2023simplepir} & index & No & no$^\ast$ \\
+Tiptoe~\cite{henzinger2023tiptoe} & emb. & Yes & yes \\
+Pacmann~\cite{zhou2025pacmann} & PIR & Yes & no \\
+Panther~\cite{li2025panther} & yes & Yes & no \\
+PIR-RAG~\cite{pirrag2025} & PIR & local & no \\
+PRAG~\cite{prag2026} & HE & Yes & no \\
+Ours & by route & CKKS & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================
+\section{Methods: Three Routes on One Workload}
+% ============================================================
+\subsection{Data and embeddings}
+We use 20~Newsgroups (headers, footers, and quotes removed), embedded with \texttt{sentence-transformers/all-MiniLM-L6-v2}, then L2-normalized to dimension $d{=}384$. Train/query splits use a fixed seed; ANN ground truth is plaintext brute-force top-$k$ on the same vectors (never another model's output). HNSW and LWE-PIR main runs use $n{=}5000$; CKKS main uses $n{=}2000$ due to CPU full-scan cost and multi-hundred-MB responses. Matched-$n$ HNSW at $2000$ is reported for fair latency ratios.
+
+\subsection{Implementation and measurement protocol}
+All runs execute on a single local CPU host (no GPU). Libraries: \texttt{hnswlib} for Route~A, TenSEAL for Route~B, and a NumPy float LWE-style selector for Route~C. Embeddings are cached after the first encode so that timing excludes model download. Query counts differ by cost: HNSW uses 50 queries, LWE-PIR 20, and CKKS 3 (full-scan E2E). Seeds $\{42,43,44\}$ reshuffle train/query splits for the multi-seed study. Every number reported in tables and figures is taken from a JSON file under \texttt{results/} in \url{https://github.com/Goodmanhh/paper-pp-for-RAG}; we do not back-fill missing cells.
+
+\subsection{Route A: Plaintext HNSW}
+We build an \texttt{hnswlib} index in inner-product space (equivalent to cosine on unit vectors) with $M{=}16$, $\mathrm{ef\_construction}{=}200$, and default search $\mathrm{ef}{=}200$. Metrics: build time, per-query latency, QPS, and Recall@$10$ against brute force.
+
+\subsection{Route B: CKKS full-scan similarity}
+Let $q$ be the query. The client constructs a CKKS context with $N{=}8192$ (unless swept) and encrypts $q$. For each database vector $x_j$, the server computes an encrypted score $c_j \approx \mathsf{Enc}(\langle q,x_j\rangle)$ using TenSEAL's plaintext--ciphertext dot. The server returns $\{c_j\}_{j=1}^n$; the client decrypts and selects the top-$k$ indices. We record \emph{end-to-end} latency (encrypt + all dots + decrypt), query ciphertext KB, and total response MB. This matches the encrypted-query / clear-DB trust split in Section~2.
+
+\subsection{Route C: Simplified LWE-PIR}
+Given index $i$, the client samples masks analogous to LWE samples of width $K$ (default $K{=}512$) and a noisy one-hot selector for $i$. The server aggregates against the $n{\times}d$ embedding matrix; the client unmasks to reconstruct $\hat{x}_i$. We report client encrypt time, server compute time, mean L2 $\|\hat{x}_i-x_i\|_2$, and mean query/response byte sizes. Again: this is a cost model for exact-index retrieval, not a drop-in secure PIR library.
+
+\subsection{Evaluation dimensions}
+We cover seven axes (Table~\ref{tab:dims}): (i)~latency / QPS, (ii)~quality, (iii)~communication split (query vs.\ response), (iv)~client vs.\ server time where available, (v)~scaling in $n$, (vi)~HNSW $\mathrm{ef}$, (vii)~CKKS $N{\times}n$. Figure--table pairs may present the same numbers; figures do not repeat other figures, and tables do not repeat other tables. All values come from \texttt{results/*.json} on CPU.
+
+\begin{table}[t]
+\centering
+\caption{Coverage of analysis dimensions.}
+\label{tab:dims}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Analysis axis & Status \\
+\midrule
+Latency / QPS / build time & Covered \\
+Quality (Recall@$10$ / L2) & Covered \\
+Comm.\ (query vs.\ response) & Covered \\
+Client/server time split & Covered \\
+Scale in database size $n$ & Covered \\
+HNSW $\mathrm{ef}$ knob & Covered \\
+CKKS $N{\times}n$ knob & Covered \\
+Multi-seed mean$\pm$std & Covered \\
+CKKS linear extrapolation & Covered \\
+Comm.\ profile / decision rule & Covered \\
+GPU / TF-IDF ablation & Not run \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================
+\section{Experiments}
+% ============================================================
+\subsection{Main three-route comparison}
+Table~\ref{tab:main} and Figures~\ref{fig:main}--\ref{fig:quality} summarize the primary snapshot. HNSW at $n{=}5000$ stays sub-millisecond ($0.3129$\,ms mean; p95 $0.4034$\,ms; QPS ${\approx}3196$; index build $0.26$\,s) with Recall@$10{=}0.978$. CKKS at $n{=}2000$ keeps Recall@$10{=}1.0$ but costs $18.64$\,s end-to-end (QPS ${\approx}0.054$) with query ciphertext ${\approx}327$\,KB and response ${\approx}471$\,MB. LWE-PIR at $n{=}5000$ needs $0.005$\,s mean client encrypt and $6.39$\,ms mean server compute, with reconstruction L2 error $1.33{\times}10^{-4}$, query ${\approx}20.5$\,MB and response ${\approx}1.6$\,MB (exact-index only).
+
+At matched $n{=}2000$, HNSW latency is $0.2372$\,ms (QPS ${\approx}4216$) vs.\ CKKS $18.64$\,s, i.e.\ about $7.9{\times}10^{4}{\times}$ slower for CKKS. Figure~\ref{fig:main} emphasizes the log-scale latency gap and asymmetric bandwidth (CKKS response-dominated; LWE query-dominated).
+
+\begin{table}[t]
+\centering
+\caption{Main three-route snapshot (MiniLM). CKKS latency is E2E; BW is the dominant payload.}
+\label{tab:main}
+\small
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Route & $n$ & Latency & Quality & BW \\
+\midrule
+HNSW & 5000 & $0.31$\,ms & R@10 $0.978$ & -- \\
+CKKS & 2000 & $18.64$\,s & R@10 $1.0$ & $471$\,MB \\
+LWE-PIR & 5000 & $6.4$\,ms & L2 $1.3{\times}10^{-4}$ & $20.5$\,MB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Communication profile at the main operating points. HNSW exchanges only the plaintext query vector (${\approx}1.5$\,KB for $d{=}384$ floats) plus top-$k$ IDs.}
+\label{tab:comm}
+\small
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Route & Query & Response & Dominant side \\
+\midrule
+HNSW@$5000$ & ${\approx}1.5$\,KB & IDs & negligible \\
+CKKS@$2000$ & $327$\,KB & $471$\,MB & response \\
+LWE@$5000$ & $20.5$\,MB & $1.6$\,MB & query \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_main_multidim.pdf}
+\caption{Main snapshot visualization: (a)~latency on a log scale (includes matched HNSW@$2000$); (b)~communication footprint.}
+\label{fig:main}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_quality.pdf}
+\caption{Quality view: HNSW/CKKS Recall@$10$; LWE-PIR L2 error ${\times}10^{3}$ for display only.}
+\label{fig:quality}
+\end{figure}
+
+\subsection{Scaling behavior}
+Table~\ref{tab:scaling} and Figure~\ref{fig:scaling} vary $n$ at default $N{=}8192$. CKKS E2E latency grows from $0.94$\,s at $n{=}100$ to $18.47$\,s at $n{=}2000$; response size grows from $23.5$\,MB to $470.7$\,MB (one ciphertext score per DB vector). HNSW stays ${\le}0.31$\,ms through $n{=}5000$. CKKS@$5000$ was not run (GB-scale responses under this naive design).
+
+\subsection{Linear cost model and extrapolation}
+Fitting the six measured CKKS points ($n\in\{100,\ldots,2000\}$) gives nearly exact linear laws: latency ${\approx}0.00923\,n$ seconds and response ${\approx}0.235\,n$\,MB ($R^{2}{>}0.999$). Equivalently, each database vector costs about $9.2$\,ms of E2E time and about $241$\,KB of returned ciphertext under $N{=}8192$ on our CPU. Extrapolating the same laws (Table~\ref{tab:extrap}) predicts ${\approx}46$\,s / $1.2$\,GB at $n{=}5000$ and ${\approx}92$\,s / $2.4$\,GB at $n{=}10000$. These are not new runs; they are linear projections from the measured regime, and they explain why we stopped the CKKS sweep at $n{=}2000$.
+
+\begin{table}[t]
+\centering
+\caption{Scaling at $N{=}8192$ (absolute costs). Distinct from Table~\ref{tab:poly}, which isolates the $N$ effect.}
+\label{tab:scaling}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$n$ & HNSW ms & CKKS s & Resp.\ MB & R@10 \\
+\midrule
+100 & 0.026 & 0.94 & 23.5 & 1.0 \\
+200 & 0.055 & 1.85 & 47.1 & 1.0 \\
+300 & 0.077 & 2.77 & 70.6 & 1.0 \\
+500 & 0.110 & 4.63 & 117.7 & 1.0 \\
+1000 & 0.167 & 9.22 & 235.4 & 1.0 \\
+2000 & 0.24 & 18.47 & 470.7 & 1.0 \\
+5000 & 0.31 & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_scaling.pdf}
+\caption{Absolute scaling at $N{=}8192$: (a)~CKKS latency vs.\ HNSW; (b)~CKKS response size vs.\ $n$.}
+\label{fig:scaling}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{CKKS full-scan extrapolation from the linear fit on measured $n{\le}2000$ (not executed).}
+\label{tab:extrap}
+\small
+\begin{tabular}{@{}rrr@{}}
+\toprule
+$n$ (projected) & Latency (s) & Response (MB) \\
+\midrule
+5000 & 46.1 & 1177 \\
+10000 & 92.3 & 2354 \\
+100000 & 923 & 23536 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Parameter sweeps}
+\paragraph{HNSW $\mathrm{ef}$.}
+At $n{=}5000$, raising $\mathrm{ef}$ from $50$ to $400$ increases latency from $0.114$ to $0.510$\,ms while Recall@$10$ stays high ($0.974{\rightarrow}0.980$) (Figure~\ref{fig:ef}, Table~\ref{tab:ef}). After saturation, larger $\mathrm{ef}$ mainly increases latency.
+
+\begin{table}[t]
+\centering
+\caption{HNSW $\mathrm{ef}$ sweep at $n{=}5000$ (numeric companion to Figure~\ref{fig:ef}).}
+\label{tab:ef}
+\small
+\begin{tabular}{@{}rrr@{}}
+\toprule
+$\mathrm{ef}$ & Latency (ms) & Recall@$10$ \\
+\midrule
+50 & 0.114 & 0.974 \\
+100 & 0.179 & 0.978 \\
+200 & 0.289 & 0.978 \\
+400 & 0.510 & 0.980 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{CKKS $N{\times}n$ (absolute + overhead).}
+Table~\ref{tab:poly} lists absolute costs for $N\in\{8192,16384\}$ at $n\in\{80,200,500\}$. Figure~\ref{fig:poly} reports the ratio $N{=}16384$ over $N{=}8192$ (not a second copy of the absolute $N{=}8192$ curves in Figure~\ref{fig:scaling}): latency ratios stay ${\approx}3.6$--$3.8{\times}$ and response-size ratios ${\approx}2.8{\times}$ across $n$, while query ciphertext depends on $N$ (${\approx}326$ vs.\ ${\approx}836$\,KB) and is essentially flat in $n$. Recall@$10{=}1.0$ in all six cells.
+
+\begin{table}[t]
+\centering
+\caption{CKKS $N{\times}n$ absolute grid (complement to Table~\ref{tab:scaling}'s $N{=}8192$-only scale-out).}
+\label{tab:poly}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$n$ & $N$ & Latency (s) & Query (KB) & Resp.\ (MB) \\
+\midrule
+80 & 8192 & 0.74 & 326 & 18.8 \\
+80 & 16384 & 2.67 & 836 & 52.6 \\
+200 & 8192 & 1.88 & 327 & 47.1 \\
+200 & 16384 & 6.86 & 836 & 131.6 \\
+500 & 8192 & 4.60 & 326 & 117.7 \\
+500 & 16384 & 17.32 & 836 & 328.9 \\
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig_hnsw_ef.pdf}
+\caption{HNSW $\mathrm{ef}$ sweep at $n{=}5000$ (quality--latency knob; unique to this figure).}
+\label{fig:ef}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_ckks_poly.pdf}
+\caption{CKKS parameter effect without duplicating Fig.~\ref{fig:scaling}: (a)~latency and response ratios of $N{=}16384$ vs.\ $N{=}8192$; (b)~query ciphertext vs.\ $n$ for both $N$.}
+\label{fig:poly}
+\end{figure}
+
+\subsection{On HE approximation and recall}
+Encrypted vs.\ plaintext score absolute errors were ${\sim}10^{-6}$ on a fidelity probe, with Top-$10$ overlap $10/10$. Main and $N{\times}n$ CKKS runs report Recall@$10{=}1.0$. We do \emph{not} claim HE-induced recall loss for this workload/parameter set.
+
+\subsection{CKKS client/server timing breakdown}
+Figure~\ref{fig:break} and Table~\ref{tab:break} split CKKS end-to-end time at $n{=}2000$. Server-side full-scan dots dominate ($18.01$\,s, ${\approx}96.6\%$ of E2E); client decrypt of $n$ score ciphertexts is secondary ($0.63$\,s, ${\approx}3.4\%$); query encryption is negligible ($0.004$\,s). Thus the order-of-magnitude gap vs.\ HNSW is not an artifact of counting client decrypt: server-only CKKS remains ${\sim}18$\,s vs.\ matched HNSW $0.24$\,ms (${\approx}7.6{\times}10^{4}{\times}$).
+
+\begin{table}[t]
+\centering
+\caption{CKKS timing breakdown at $n{=}2000$, $N{=}8192$ (from \texttt{ckks\_main.json}).}
+\label{tab:break}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Stage & Time (s) & Share of E2E \\
+\midrule
+Client encrypt & 0.0037 & $0.02\%$ \\
+Server compute & 18.0073 & $96.6\%$ \\
+Client decrypt & 0.6285 & $3.4\%$ \\
+End-to-end & 18.6395 & $100\%$ \\
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/fig_ckks_breakdown.pdf}
+\caption{CKKS stage times at $n{=}2000$: server compute dominates.}
+\label{fig:break}
+\end{figure}
+
+\subsection{Multi-seed stability}
+We repeat HNSW@$5000$, LWE-PIR@$5000$, and CKKS@$2000$ over seeds $\{42,43,44\}$ (Figure~\ref{fig:multi}, Table~\ref{tab:multi}). Latency stds are small relative to means (HNSW $0.291{\pm}0.001$\,ms; LWE server $6.09{\pm}0.02$\,ms; CKKS E2E $18.94{\pm}0.25$\,s; CKKS server $18.32{\pm}0.25$\,s). CKKS Recall@$10$ is $1.0{\pm}0.0$; HNSW Recall@$10$ is $0.973{\pm}0.011$. The qualitative gap (HNSW $\ll$ LWE server $\ll$ CKKS) is stable across seeds.
+
+\begin{table}[t]
+\centering
+\caption{Multi-seed summary (3 seeds). Raw values in \texttt{hnsw/ckks/lwe\_pir\_multiseed.json}.}
+\label{tab:multi}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Route & Metric & Mean$\pm$std & $n$ \\
+\midrule
+HNSW & latency (ms) & $0.291{\pm}0.001$ & 5000 \\
+HNSW & Recall@$10$ & $0.973{\pm}0.011$ & 5000 \\
+LWE-PIR & server (ms) & $6.09{\pm}0.02$ & 5000 \\
+LWE-PIR & L2 error & $(1.35{\pm}0.02){\times}10^{-4}$ & 5000 \\
+CKKS & E2E (s) & $18.94{\pm}0.25$ & 2000 \\
+CKKS & server (s) & $18.32{\pm}0.25$ & 2000 \\
+CKKS & Recall@$10$ & $1.00{\pm}0.00$ & 2000 \\
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_multiseed.pdf}
+\caption{Multi-seed mean$\pm$std: (a)~latency; (b)~quality.}
+\label{fig:multi}
+\end{figure}
+
+\subsection{Summary of findings}
+Combining axes: (1)~privacy with ANN semantics (CKKS) fails latency/bandwidth budgets, and the bottleneck is server full-scan rather than client decrypt; (2)~index privacy (LWE-PIR) is cheap on the server but query-heavy and non-ANN; (3)~plaintext HNSW sets a stable high-QPS ceiling across seeds; (4)~enlarging CKKS $N$ multiplies cost nearly independently of $n$, so parameter inflation and database growth compound. Multi-seed spreads do not change these orderings. The linear extrapolation in Table~\ref{tab:extrap} makes the same point at larger $n$ without requiring additional full-scan runs.
+
+% ============================================================
+\section{Discussion}
+% ============================================================
+\paragraph{Implications for system design.}
+If the product requirement is true query-private ANN, naive CKKS full-scan is not deployable at even a few thousand vectors on CPU under our parameters: both latency and bandwidth fail. If the requirement is only hiding a known document ID, PIR-style retrieval is comparatively cheap, but the application must obtain candidate indices by other means (public metadata, clusters, or a private ANN front-end). Hybrid designs~\cite{zhou2025pacmann,pirrag2025,li2025panther} compose exactly these primitives. Table~\ref{tab:decide} summarizes a practical decision rule grounded in our measurements.
+
+\begin{table}[t]
+\centering
+\caption{Deployment choice given the measured primitives (CPU, MiniLM, our parameters).}
+\label{tab:decide}
+\small
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}p{2.55cm}p{4.4cm}@{}}
+\toprule
+Requirement & Suggested path \\
+\midrule
+No privacy needed & Plaintext HNSW (sub-ms, high recall) \\
+Hide known doc ID & Exact-index PIR (ms-scale server; large query) \\
+Hide query + ANN, small $n$ & CKKS scan only if $n{\ll}10^{3}$ and GB responses acceptable \\
+Hide query + ANN, large $n$ & Structured private ANN (graph/partition + PIR/HE) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Reading hybrids through our baselines.}
+A Pacmann-style pipeline walks a graph on the client and fetches neighbor payloads via PIR. Using our numbers as order-of-magnitude ingredients: each exact-index PIR fetch at $n{=}5000$ costs ${\approx}6$\,ms server time and ${\approx}20.5$\,MB uplink in the educational float model, while plaintext HNSW search itself is $<1$\,ms. The expensive part of private ANN is therefore not the ANN walk itself, but private payload retrieval repeated along the walk, plus any HE scoring inside clusters. PIR-RAG-style designs reduce that load by first exposing coarse centroids and PIR-fetching one cluster~\cite{pirrag2025}; our CKKS scan is the cost of doing the fine stage over the entire corpus instead.
+
+\paragraph{What we are not claiming.}
+We do not present a new cryptosystem, a security proof for the float LWE toy, or a win over Pacmann/Panther. The contribution is a transparent baseline measurement with explicit crypto semantics. Extrapolations beyond $n{=}2000$ assume the observed linear regime continues and should be re-validated if ciphertext packing or GPU kernels change the slope.
+
+\paragraph{Limitations.}
+(1)~CKKS capped at $n{=}2000$; larger $n$ values in Table~\ref{tab:extrap} are projections.
+(2)~Single corpus and encoder.
+(3)~Educational LWE-PIR rather than SimplePIR-level engineering; absolute PIR milliseconds are therefore optimistic or pessimistic depending on the production library.
+(4)~CKKS server timer includes plaintext--ciphertext dots plus response serialization.
+(5)~Only three seeds; no GPU / TF-IDF ablation.
+(6)~No side-channel or malicious-server evaluation; course-scale CPU only.
+(7)~No end-to-end LLM generation latency; we isolate the retrieval stage.
+
+% ============================================================
+\section{Conclusion}
+% ============================================================
+We clarified the cryptographic roles of HNSW, CKKS similarity, and LWE-PIR for RAG-style vector retrieval, then measured them on real MiniLM embeddings. HNSW remains sub-millisecond with high recall; naive CKKS full-scan preserves ranking but is ${\sim}10^{4}{\times}$ slower and communication-heavy with near-linear scaling in $n$; simplified LWE-PIR is fast for exact indices but lacks ANN semantics. Linear extrapolation of the CKKS scan predicts multi-GB responses beyond a few thousand vectors, which reinforces the case for structured private ANN. Code and the JSON files behind every reported number are available at \url{https://github.com/Goodmanhh/paper-pp-for-RAG}.
+
+{
+\small
+\bibliographystyle{ieeenat_fullname}
+\bibliography{refs}
+}
+
+\end{document}

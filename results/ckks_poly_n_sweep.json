@@ -1,0 +1,50 @@
+[
+  {
+    "n_base": 80,
+    "poly_modulus_degree": 8192,
+    "latency_s_mean": 0.7428,
+    "query_ciphertext_kb": 326.35,
+    "response_ciphertext_mb": 18.83,
+    "recall_at_k": 1.0
+  },
+  {
+    "n_base": 80,
+    "poly_modulus_degree": 16384,
+    "latency_s_mean": 2.6665,
+    "query_ciphertext_kb": 835.51,
+    "response_ciphertext_mb": 52.61,
+    "recall_at_k": 1.0
+  },
+  {
+    "n_base": 200,
+    "poly_modulus_degree": 8192,
+    "latency_s_mean": 1.8827,
+    "query_ciphertext_kb": 326.54,
+    "response_ciphertext_mb": 47.07,
+    "recall_at_k": 1.0
+  },
+  {
+    "n_base": 200,
+    "poly_modulus_degree": 16384,
+    "latency_s_mean": 6.8567,
+    "query_ciphertext_kb": 835.91,
+    "response_ciphertext_mb": 131.56,
+    "recall_at_k": 1.0
+  },
+  {
+    "n_base": 500,
+    "poly_modulus_degree": 8192,
+    "latency_s_mean": 4.6035,
+    "query_ciphertext_kb": 326.39,
+    "response_ciphertext_mb": 117.68,
+    "recall_at_k": 1.0
+  },
+  {
+    "n_base": 500,
+    "poly_modulus_degree": 16384,
+    "latency_s_mean": 17.3226,
+    "query_ciphertext_kb": 836.09,
+    "response_ciphertext_mb": 328.88,
+    "recall_at_k": 1.0
+  }
+]
